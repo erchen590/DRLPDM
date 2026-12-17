@@ -164,3 +164,7 @@ LLaMA paths can be overridden with `RLDPD_MODEL_ROOT`, `RLDPD_OUTPUT_ROOT`, and 
 - `scripts/run_baseline.py` evaluates the comparison methods, while `scripts/run_baseline_compactlm.py` is the standalone CompactLM baseline entry.
 - CodeBLEU and pass@1 are not implemented in this repository; BLEU is the implemented code-generation metric path.
 - The manuscript is under review. Citation information will be updated after publication.
+
+## License
+
+This project is released under the MIT License. See [LICENSE](LICENSE) for details.
