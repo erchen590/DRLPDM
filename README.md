@@ -2,6 +2,8 @@
 
 Code for **A Dual Reinforcement Learning-Based Collaborative Pruning and Distillation Method for Large Model Compression**.
 
+Repository: https://github.com/erchen590/DRLPDM
+
 The method combines a multi-armed bandit (MAB) for coarse pruning-rate search, a double deep Q-network (DDQN) for fine search, and knowledge distillation from the pruned teacher to a fixed student. The same reward signal, based on distilled student accuracy and teacher compression ratio, is shared by both search stages.
 
 ## Repository layout
