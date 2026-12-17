@@ -1,0 +1,11 @@
+{
+  "method": "RL-DPD",
+  "pruned_model": "student",
+  "pruning_rate": 0.6532605142363613,
+  "rougeL": 0.2763181428163265,
+  "compression_ratio": 1.0,
+  "teacher_metric": 0.31220690338888313,
+  "base_model_params": 406291456,
+  "pruned_model_params": 406291456,
+  "retention": 0.8850481517769202
+}

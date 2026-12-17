@@ -1,0 +1,12 @@
+{
+  "top_rates": [
+    0.4,
+    0.2,
+    0.6
+  ],
+  "teacher_metric": 0.925,
+  "baseline_metric": 0.5,
+  "teacher_params": 109483778,
+  "base_distill_time": 336.9705514907837,
+  "base_distill_time_mab": 336.9705514907837
+}

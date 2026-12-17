@@ -1,0 +1,8 @@
+{
+  "method": "Sparse-upper",
+  "sparsity": 0.6533,
+  "rougeL": 0.1773194118649563,
+  "compression_ratio": 2.8856896365946496,
+  "teacher_metric": 0.33376451138592284,
+  "wall_time_s": 5695.695627450943
+}

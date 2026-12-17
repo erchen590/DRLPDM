@@ -1,0 +1,9 @@
+{
+  "method": "AlphaPruning",
+  "pruned_model": "student",
+  "pruning_rate": 0.3,
+  "rougeL": 0.22692762585939272,
+  "compression_ratio": 1.110135907537347,
+  "teacher_metric": 0.3325271200422555,
+  "wall_time_s": 787.830552816391
+}

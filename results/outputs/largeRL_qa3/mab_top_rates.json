@@ -1,0 +1,10 @@
+{
+  "top_rates": [
+    0.8,
+    0.7,
+    0.6
+  ],
+  "teacher_metric": 0.7249221911610647,
+  "baseline_metric": 0.14498443823221294,
+  "teacher_params": 334094338
+}

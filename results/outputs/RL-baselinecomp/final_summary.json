@@ -1,0 +1,7 @@
+{
+  "ablation_mode": "none",
+  "best_pruning_rate": 0.6532605142363613,
+  "final_val_metric": 0.28241316521826537,
+  "final_last_loss": 1.9416799545288086,
+  "total_wall_time": 2802.55419588089
+}

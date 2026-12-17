@@ -1,0 +1,19 @@
+{
+  "task_name": "xsum",
+  "task_type": "text_generation",
+  "ablation_mode": "no_baseline",
+  "eval_subset_size": 200,
+  "teacher": {
+    "params": 406291456,
+    "metric": 0.3761985088221863,
+    "eval_time": 784.7988049983978
+  },
+  "student": {
+    "params": 139420416,
+    "metric": 0.15924064487151082,
+    "eval_time": 890.0318026542664
+  },
+  "compression_ratio": 2.9141460602154567,
+  "metric_drop": 0.21695786395067548,
+  "params_removed_percent": 65.68463009962976
+}

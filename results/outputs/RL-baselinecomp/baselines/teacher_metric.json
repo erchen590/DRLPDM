@@ -1,0 +1,6 @@
+{
+  "metric": 0.31220690338888313,
+  "eval_set": "eval_subset",
+  "n_samples": 800,
+  "seed": 42
+}

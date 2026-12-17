@@ -1,0 +1,9 @@
+{
+  "method": "Wanda",
+  "pruned_model": "student",
+  "pruning_rate": 0.6533,
+  "rougeL": 0.21470645008040404,
+  "compression_ratio": 1.4790559238327334,
+  "teacher_metric": 0.33376451138592284,
+  "wall_time_s": 3695.25865149498
+}

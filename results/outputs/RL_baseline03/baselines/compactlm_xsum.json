@@ -1,0 +1,13 @@
+[
+  {
+    "method": "CompactLM",
+    "pruned_model": "student",
+    "pruning_rate": 0.3,
+    "rougeL": 0.215754299484255,
+    "compression_ratio": 1.3605011560786087,
+    "teacher_metric": 0.3325271200422555,
+    "base_model_params": 406291456,
+    "pruned_model_params": 298633672,
+    "wall_time_s": 592.5125503540039
+  }
+]

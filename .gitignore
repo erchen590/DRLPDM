@@ -1,0 +1,35 @@
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Python caches
+__pycache__/
+*.py[cod]
+*.pyo
+
+# Local models and training outputs
+/local_models/
+/outputs/
+/hf_cache/
+/scripts/local_models/
+/scripts/outputs/
+*.pt
+*.pth
+*.bin
+*.safetensors
+*.ckpt
+*.log
+
+# Raw and prepared datasets
+data/*
+!data/__init__.py
+!data/datasets.py
+/data_prepared/
+
+# Notebook and editor files
+.ipynb_checkpoints/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,9 @@
+{
+  "method": "LLM-Pruner-like",
+  "pruned_model": "student",
+  "pruning_rate": 0.3,
+  "rougeL": 0.17491524372053896,
+  "compression_ratio": 1.3605011560786087,
+  "teacher_metric": 0.3325271200422555,
+  "wall_time_s": 2092.585951566696
+}

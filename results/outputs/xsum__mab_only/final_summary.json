@@ -1,0 +1,7 @@
+{
+  "ablation_mode": "mab_only",
+  "best_pruning_rate": 0.7,
+  "final_val_metric": 0.1975627974616647,
+  "final_last_loss": 6.495877265930176,
+  "total_wall_time": 13139.258474111557
+}

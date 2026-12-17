@@ -1,0 +1,6 @@
+{
+  "best_pruning_rate": 0.8306542970091508,
+  "final_val_metric": 0.9351315789473684,
+  "final_last_loss": 0.43629756569862366,
+  "total_wall_time": 4758.259772539139
+}

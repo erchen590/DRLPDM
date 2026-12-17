@@ -1,0 +1,19 @@
+{
+  "task_name": "codexglue",
+  "task_type": "code_generation",
+  "ablation_mode": "none",
+  "eval_subset_size": 800,
+  "teacher": {
+    "params": 354858103,
+    "metric": 28.633849224394826,
+    "eval_time": 210.43478751182556
+  },
+  "student": {
+    "params": 124468992,
+    "metric": 16.662258022285304,
+    "eval_time": 53.92022466659546
+  },
+  "compression_ratio": 2.8509759523078646,
+  "metric_drop": 11.971591202109522,
+  "params_removed_percent": 64.92429200637416
+}
