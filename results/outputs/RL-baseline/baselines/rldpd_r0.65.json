@@ -3,10 +3,10 @@
   "pruned_model": "student",
   "pruning_rate": 0.6532605142363613,
   "rougeL": 0.2863611708765076,
-  "compression_ratio": 1.0,
+  "compression_ratio": 2.914146,
   "teacher_metric": 0.33376451138592284,
   "base_model_params": 406291456,
-  "pruned_model_params": 406291456,
+  "pruned_model_params": 139420416,
   "retention": 0.857973694349415,
   "eval_set": "full_val",
   "n_samples": 11332
