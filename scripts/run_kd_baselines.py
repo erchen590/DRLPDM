@@ -90,6 +90,9 @@ def main():
     args = ap.parse_args()
 
     config = RLDPDConfig()
+    from utils.seeding import set_global_seed
+
+    set_global_seed(config.seed)
     if args.output_dir:
         config.output_dir = args.output_dir
     os.makedirs(config.output_dir, exist_ok=True)
