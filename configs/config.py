@@ -22,6 +22,7 @@ AblationMode = Literal[
     "none",         # 正常全流程
     "fixed_0_5",     # 固定剪枝率 0.5（不跑RL）
     "mab_only",
+    "ddqn_only",
     "beta0",         # reward 去掉压缩项（beta_comp=0）
     "no_baseline",   # perf_term 不做baseline归一化
 ]
@@ -31,6 +32,7 @@ AblationMode = Literal[
 class RLDPDConfig:
     teacher_model_name: str = str(MODEL_ROOT / "bart_large_xsum")
     student_model_name: str = str(MODEL_ROOT / "bart_base")
+    teacher_ckpt: str = ""
 
     output_dir: str = str(OUTPUT_ROOT / "RL-baseline05")
 
@@ -63,6 +65,8 @@ class RLDPDConfig:
     max_length: int = 512
     batch_size: int = 2
     eval_subset_size: int = 800
+    score_subset_size: int = 0
+    teacher_metric_override: float = 0.0
     max_target_length: int = 64
     max_output_length: int = 128  # 生成最大长度
     num_beams: int = 4  # beam search
@@ -80,8 +84,8 @@ class RLDPDConfig:
     kd_alpha: float = 0.5
     kd_lr: float = 2e-5
     kd_temperature: float = 10.0
-    mab_kd_epochs: int = 4
-    ddqn_kd_epochs: int = 6
+    mab_kd_epochs: int = 5
+    ddqn_kd_epochs: int = 5
     final_kd_epochs: int = 1
     kd_hidden_mse_weight: float = 0.00
     kd_max_steps: int = 2000
@@ -119,6 +123,10 @@ class RLDPDConfig:
     device: str = "cuda"
     fixed_runs: int = 3
     base_seed: int = 42
+    # Random seed for the whole pipeline (MAB/DDQN/final distillation).
+    # Overridable with RLDPD_SEED so that ablation variants can be
+    # compared at identical random conditions.
+    seed: int = 42
 
     baseline_mode: str = "task_default"
     qa_baseline_ratio: float = 0.2
@@ -152,13 +160,70 @@ class RLDPDConfig:
         if student_env:
             self.student_model_name = student_env
 
+        ckpt_env = os.getenv("RLDPD_TEACHER_CKPT")
+        if ckpt_env:
+            self.teacher_ckpt = ckpt_env
+
         cache_env = os.getenv("RLDPD_CACHE_DIR")
         if cache_env:
             self.cache_dir = cache_env
 
+        tm_env = os.getenv("RLDPD_TEACHER_METRIC")
+        if tm_env is not None and tm_env.strip() != "":
+            self.teacher_metric_override = float(tm_env.strip())
+
+        score_env = os.getenv("RLDPD_SCORE_SUBSET_SIZE")
+        if score_env is not None and score_env.strip() != "":
+            self.score_subset_size = int(score_env.strip())
+
+        seed_env = os.getenv("RLDPD_SEED")
+        if seed_env is not None and seed_env.strip() != "":
+            self.seed = int(seed_env.strip())
+            self.base_seed = self.seed
+
+        budget_env = {
+            "RLDPD_MAB_MAX_ITERS": ("mab_max_iters", int),
+            "RLDPD_MAB_TOP_K": ("mab_top_k", int),
+            "RLDPD_DDQN_MAX_STEPS": ("ddqn_max_steps", int),
+            "RLDPD_DDQN_MIN": ("ddqn_min_pruning", float),
+            "RLDPD_DDQN_MAX": ("ddqn_max_pruning", float),
+        }
+        for env_name, (attr, caster) in budget_env.items():
+            raw = os.getenv(env_name)
+            if raw is not None and raw.strip() != "":
+                setattr(self, attr, caster(raw.strip()))
+
+        light_env = os.getenv("RLDPD_LIGHT_BUDGET")
+        if light_env is not None:
+            self.light_budget = light_env.strip() in ("1", "true", "True", "yes", "on")
+
         self.apply_task()
 
         self.apply_ablation_defaults()
+
+        # Overrides applied AFTER the ablation defaults, so they always win.
+        post_env = {
+            "RLDPD_MAB_MAX_ITERS": ("mab_max_iters", int),
+            "RLDPD_MAB_TOP_K": ("mab_top_k", int),
+            "RLDPD_DDQN_MAX_STEPS": ("ddqn_max_steps", int),
+            "RLDPD_MAB_KD_EPOCHS": ("mab_kd_epochs", int),
+            "RLDPD_DDQN_KD_EPOCHS": ("ddqn_kd_epochs", int),
+            "RLDPD_EVAL_SUBSET_SIZE": ("eval_subset_size", int),
+            "RLDPD_FINAL_KD_EPOCHS": ("final_kd_epochs", int),
+        }
+        for env_name, (attr, caster) in post_env.items():
+            raw = os.getenv(env_name)
+            if raw is not None and raw.strip() != "":
+                setattr(self, attr, caster(raw.strip()))
+
+        # DDQN-only spends the whole search budget on a single DDQN agent:
+        # budget = mab_max_iters + mab_top_k * ddqn_max_steps.
+        # This must be recomputed AFTER the env overrides above, otherwise
+        # RLDPD_DDQN_MAX_STEPS (=15) would shrink the DDQN-only budget to 15
+        # evaluations while the other search strategies get 60.
+        if self.ablation_mode == "ddqn_only":
+            self.ddqn_max_steps = self.mab_max_iters + self.mab_top_k * self.ddqn_max_steps
+
         baseline_student_env = os.getenv("RLDPD_BASELINE_STUDENT_SAME_AS_TEACHER")
         if baseline_student_env and baseline_student_env.strip() == "1":
             self.student_model_name = self.teacher_model_name
@@ -166,6 +231,20 @@ class RLDPDConfig:
     def apply_ablation_defaults(self):
         """Apply lightweight budgets and reward flags for the selected ablation mode."""
         if self.ablation_mode == "none":
+            if os.getenv("RLDPD_FORCE_LIGHT", "0").strip() != "1":
+                return
+
+        if self.ablation_mode == "ddqn_only":
+            if self.light_budget:
+                self.eval_subset_size = min(self.eval_subset_size, 200)
+                self.mab_max_iters = min(self.mab_max_iters, 7)
+                self.mab_top_k = min(self.mab_top_k, 2)
+                self.ddqn_max_steps = min(self.ddqn_max_steps, 30)
+
+                self.mab_kd_epochs = min(self.mab_kd_epochs, 2)
+                self.ddqn_kd_epochs = min(self.ddqn_kd_epochs, 2)
+                self.final_kd_epochs = min(self.final_kd_epochs, 3)
+
             return
 
         if self.light_budget:
@@ -174,7 +253,7 @@ class RLDPDConfig:
             self.mab_top_k = min(self.mab_top_k, 2)
             self.ddqn_max_steps = min(self.ddqn_max_steps, 30)
 
-            self.mab_kd_epochs = min(self.mab_kd_epochs, 1)
+            self.mab_kd_epochs = min(self.mab_kd_epochs, 2)
             self.ddqn_kd_epochs = min(self.ddqn_kd_epochs, 2)
             self.final_kd_epochs = min(self.final_kd_epochs, 3)
 

@@ -13,6 +13,7 @@ from rl.ddqn_agent import DDQNAgent
 from rl.state import build_state
 from rl.reward import compute_reward
 from data.datasets import build_dataset, build_dataloaders
+from utils.metrics import teacher_metric_cached
 from utils.logging_utils import get_logger, load_json, save_json
 from models.distillation import evaluate_student
 
@@ -31,6 +32,7 @@ def ddqn_search_for_interval(
     teacher_metric: float,
     baseline_metric: float,
     teacher_params: int,
+    delta: float = None,
 ):
     """
     针对一个局部区间 [r_center-Δ, r_center+Δ] 跑 DDQN。
@@ -43,7 +45,7 @@ def ddqn_search_for_interval(
         center_rate=r_center,
         state_dim=5,
         action_dim=2,
-        delta=config.ddqn_local_radius,
+        delta=config.ddqn_local_radius if delta is None else delta,
     )
 
     logger.info(
@@ -72,7 +74,7 @@ def ddqn_search_for_interval(
     best_rate = pruning_rate
 
     train_loader = loaders["eval_subset"]
-    eval_loader = loaders["val"]
+    eval_loader = loaders.get("score", loaders["val"])
 
     for step in range(config.ddqn_max_steps):
         action = agent.select_action(state)
@@ -152,8 +154,86 @@ def ddqn_search_for_interval(
     return best_rate, best_reward
 
 
+def run_ddqn_only(config: RLDPDConfig):
+    """DDQN-only baseline: skip MAB and run one DDQN agent over [ddqn_min, ddqn_max].
+
+    Budget = same total search budget as the full DRLPDM:
+    mab_max_iters + mab_top_k * ddqn_max_steps.
+    """
+    os.makedirs(config.output_dir, exist_ok=True)
+    logger = get_logger("DDQNOnly", os.path.join(config.output_dir, "ddqn_only_stage.log"))
+    logger.info(
+        f"==== DDQN-only baseline: interval=[{config.ddqn_min_pruning}, {config.ddqn_max_pruning}], "
+        f"budget={config.ddqn_max_steps} ===="
+    )
+
+    teacher, student_base, tokenizer = load_teacher_student(config)
+    teacher.to(config.device)
+
+    train_ds, val_ds = build_dataset(config, tokenizer)
+    loaders = build_dataloaders(
+        train_ds=train_ds,
+        val_ds=val_ds,
+        batch_size=config.batch_size,
+        eval_subset_size=config.eval_subset_size,
+        score_subset_size=getattr(config, "score_subset_size", 0),
+    )
+
+    teacher.eval()
+    teacher_eval = teacher_metric_cached(
+        config, lambda: evaluate_student(teacher, loaders["val"], config), logger=logger
+    )
+    teacher_metric = teacher_eval["metric"]
+    teacher_params = sum(p.numel() for p in teacher.parameters())
+
+    from rl.baseline import compute_baseline_metric
+    baseline_metric = compute_baseline_metric(
+        config=config,
+        teacher=teacher,
+        student_base=student_base,
+        train_loader=loaders["eval_subset"],
+        eval_loader=loaders["val"],
+        teacher_metric=teacher_metric,
+        stage="ddqn",
+        logger=logger,
+    )
+
+    center = 0.5 * (config.ddqn_min_pruning + config.ddqn_max_pruning)
+    delta = 0.5 * (config.ddqn_max_pruning - config.ddqn_min_pruning)
+
+    best_rate, best_reward = ddqn_search_for_interval(
+        config=config,
+        teacher=teacher,
+        student_base=student_base,
+        loaders=loaders,
+        r_center=center,
+        teacher_metric=teacher_metric,
+        baseline_metric=baseline_metric,
+        teacher_params=teacher_params,
+        delta=delta,
+    )
+
+    save_path = os.path.join(config.output_dir, "ddqn_best_rate.json")
+    save_json(
+        {
+            "best_pruning_rate": float(best_rate),
+            "best_reward": float(best_reward),
+            "ddqn_only": True,
+            "ddqn_only_budget": int(config.ddqn_max_steps),
+        },
+        save_path,
+    )
+    logger.info(
+        f"DDQN-only best rate={best_rate:.4f}, reward={best_reward:.4f}; saved {save_path}"
+    )
+    return best_rate, best_reward
+
+
 def main():
     config = RLDPDConfig()
+    from utils.seeding import set_global_seed
+
+    set_global_seed(config.seed)
     os.makedirs(config.output_dir, exist_ok=True)
     logger = get_logger("DDQNStage", os.path.join(config.output_dir, "ddqn_stage.log"))
 
@@ -184,6 +264,7 @@ def main():
         val_ds=val_ds,
         batch_size=config.batch_size,
         eval_subset_size=config.eval_subset_size,
+        score_subset_size=getattr(config, "score_subset_size", 0),
     )
 
     # 3) 对每个 Top 剪枝率做 DDQN 搜索

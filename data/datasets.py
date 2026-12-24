@@ -113,8 +113,14 @@ def build_dataset(config, tokenizer):
     return train_ds, val_ds
 
 
-def build_dataloaders(train_ds, val_ds, batch_size: int, eval_subset_size: int = 200, seed: int = 42):
-    """Build train, validation, and fixed-seed evaluation-subset loaders."""
+def build_dataloaders(train_ds, val_ds, batch_size: int, eval_subset_size: int = 200, seed: int = 42,
+                      score_subset_size: int = 0):
+    """Build train, validation, evaluation-subset and optional scoring-subset loaders.
+
+    The scoring subset (score_subset_size > 0) is a fixed, seed-shuffled slice of the
+    validation set that is disjoint from the evaluation/training subset, and is used
+    only to score candidate pruning rates during the search phase.
+    """
     n = len(val_ds)
     k = min(eval_subset_size, n)
     indices = list(range(n))
@@ -136,13 +142,21 @@ def build_dataloaders(train_ds, val_ds, batch_size: int, eval_subset_size: int =
         def __getitem__(self, i):
             return self.base[self.idxs[i]]
 
+    if score_subset_size and int(score_subset_size) > 0:
+        score_idx = indices[k : k + int(score_subset_size)]
+    else:
+        score_idx = list(range(n))
+
     eval_subset_ds = _Subset(val_ds, subset_idx)
+    score_ds = _Subset(val_ds, score_idx)
 
     train_loader = DataLoader(train_ds, batch_size=batch_size, shuffle=True, drop_last=False)
     val_loader = DataLoader(val_ds, batch_size=batch_size, shuffle=False, drop_last=False)
     eval_subset_loader = DataLoader(eval_subset_ds, batch_size=batch_size, shuffle=False, drop_last=False)
+    score_loader = DataLoader(score_ds, batch_size=batch_size, shuffle=False, drop_last=False)
 
-    print(f"[build_dataloaders] train={len(train_ds)} val={len(val_ds)} eval_subset={len(eval_subset_ds)} seed={seed}", flush=True)
+    print(f"[build_dataloaders] train={len(train_ds)} val={len(val_ds)} eval_subset={len(eval_subset_ds)} score={len(score_ds)} seed={seed}", flush=True)
 
-    return {"train": train_loader, "val": val_loader, "eval_subset": eval_subset_loader}
+    return {"train": train_loader, "val": val_loader, "eval_subset": eval_subset_loader,
+            "score": score_loader}
 

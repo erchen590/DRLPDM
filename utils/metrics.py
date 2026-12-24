@@ -221,3 +221,47 @@ def compute_task_metric(
             return simple_bleu(preds, labels)
 
     raise NotImplementedError(f"Metric for task_type={task_type} not implemented yet.")
+
+
+def teacher_metric_cached(config, compute_fn, logger=None):
+    """Return the teacher metric, computing it at most once per task.
+
+    compute_fn() must return a dict with a "metric" key (and optionally "eval_time").
+    The result is cached under config.cache_dir so repeated runs do not re-evaluate
+    the teacher on the full validation set.
+    """
+    import json as _json
+    from pathlib import Path as _Path
+
+    forced = getattr(config, "teacher_metric_override", 0.0) or 0.0
+    if float(forced) > 0:
+        if logger is not None:
+            logger.info(f"Teacher metric overridden by config: {float(forced):.4f}")
+        return {"metric": float(forced), "eval_time": 0.0}
+
+    cache_dir = _Path(getattr(config, "cache_dir", "."))
+    cache_path = cache_dir / f"teacher_metric_{getattr(config, 'task_name', 'task')}.json"
+    if cache_path.exists():
+        try:
+            data = _json.loads(cache_path.read_text(encoding="utf-8"))
+            if logger is not None:
+                logger.info(
+                    f"Teacher metric loaded from cache {cache_path}: {data.get('metric'):.4f}"
+                )
+            return {"metric": float(data["metric"]), "eval_time": float(data.get("eval_time", 0.0))}
+        except Exception:
+            pass
+
+    res = compute_fn()
+    metric = float(res["metric"])
+    try:
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        cache_path.write_text(
+            _json.dumps({"metric": metric, "eval_time": float(res.get("eval_time", 0.0))}, indent=2),
+            encoding="utf-8",
+        )
+    except Exception:
+        pass
+    if logger is not None:
+        logger.info(f"Teacher metric computed and cached at {cache_path}: {metric:.4f}")
+    return {"metric": metric, "eval_time": float(res.get("eval_time", 0.0))}

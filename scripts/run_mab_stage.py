@@ -12,6 +12,7 @@ from models.distillation import run_distillation_for_pruning_rate
 from rl.mab_ucb import MABUCB
 from rl.reward import compute_reward
 from utils.metrics import compute_task_metric
+from utils.metrics import teacher_metric_cached
 from utils.logging_utils import get_logger, save_json
 from data.datasets import build_dataset, build_dataloaders
 from models.distillation import evaluate_student
@@ -19,6 +20,9 @@ from models.distillation import evaluate_student
 
 def main():
     config = RLDPDConfig()
+    from utils.seeding import set_global_seed
+
+    set_global_seed(config.seed)
     os.makedirs(config.output_dir, exist_ok=True)
     logger = get_logger("MABStage", os.path.join(config.output_dir, "mab_stage.log"))
 
@@ -33,16 +37,20 @@ def main():
         val_ds=val_ds,
         batch_size=config.batch_size,
         eval_subset_size=config.eval_subset_size,
+        score_subset_size=getattr(config, "score_subset_size", 0),
     )
 
     eval_subset_loader = loaders["eval_subset"]
     val_loader = loaders["val"]
+    score_loader = loaders.get("score", val_loader)
 
     logger.info("===> Evaluating teacher performance on val ...")
     teacher.to(config.device)
     teacher.eval()
 
-    teacher_eval = evaluate_student(teacher, val_loader, config)
+    teacher_eval = teacher_metric_cached(
+        config, lambda: evaluate_student(teacher, val_loader, config), logger=logger
+    )
     teacher_metric = teacher_eval["metric"]
     logger.info(f"Teacher metric on val: {teacher_metric:.4f}")
 
@@ -102,7 +110,7 @@ def main():
             teacher=pruned_teacher,
             student=student,
             train_loader=eval_subset_loader,
-            eval_loader=val_loader,
+            eval_loader=score_loader,
             config=config,
             stage="mab",
         )

@@ -21,6 +21,7 @@ from models.pruning import structured_prune_model
 from models.distillation import run_distillation_for_pruning_rate
 from data.datasets import build_dataset, build_dataloaders
 from utils.logging_utils import get_logger, load_json, save_json
+from utils.seeding import set_global_seed
 
 from scripts import run_mab_stage, run_ddqn_stage
 
@@ -28,6 +29,11 @@ from scripts import run_mab_stage, run_ddqn_stage
 def main():
     config = RLDPDConfig()
     os.makedirs(config.output_dir, exist_ok=True)
+
+    # Fix all RNGs up front so MAB candidate evaluation, DDQN exploration and
+    # the final distillation are reproducible and mutually comparable across
+    # ablation variants (same seed => identical random conditions).
+    seed = set_global_seed(config.seed)
 
     logger = get_logger(
         "RLDPDFull",
@@ -57,7 +63,8 @@ def main():
     logger.info(
         f"alpha_perf={getattr(config,'alpha_perf',None)}, "
         f"beta_comp={getattr(config,'beta_comp',None)}, "
-        f"reward_use_baseline_norm={getattr(config,'reward_use_baseline_norm',None)}"
+        f"reward_use_baseline_norm={getattr(config,'reward_use_baseline_norm',None)}, "
+        f"seed={seed}"
     )
     logger.info("=============================================")
 
@@ -72,8 +79,8 @@ def main():
     # Stage-1: MAB
     mab_result_path = os.path.join(config.output_dir, "mab_top_rates.json")
 
-    if ablation_mode == "fixed_0_5":
-        logger.info("[Ablation] fixed_0_5: skip MAB stage.")
+    if ablation_mode in ["fixed_0_5", "ddqn_only"]:
+        logger.info(f"[Ablation] {ablation_mode}: skip MAB stage.")
     else:
         if not os.path.exists(mab_result_path):
             logger.info("MAB result not found, running MAB stage...")
@@ -86,6 +93,12 @@ def main():
 
     if ablation_mode in ["fixed_0_5", "mab_only"]:
         logger.info(f"[Ablation] {ablation_mode}: skip DDQN stage.")
+    elif ablation_mode == "ddqn_only":
+        if not os.path.exists(ddqn_result_path):
+            logger.info("DDQN-only result not found, running DDQN-only search...")
+            run_ddqn_stage.run_ddqn_only(config)
+        else:
+            logger.info(f"Found existing DDQN result: {ddqn_result_path}, skip DDQN-only search.")
     else:
         if not os.path.exists(ddqn_result_path):
             logger.info("DDQN result not found, running DDQN stage...")
@@ -130,6 +143,7 @@ def main():
         val_ds=val_ds,
         batch_size=config.batch_size,
         eval_subset_size=config.eval_subset_size,
+        score_subset_size=getattr(config, "score_subset_size", 0),
     )
     train_loader = loaders["train"]
     val_loader = loaders["val"]

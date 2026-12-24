@@ -65,12 +65,17 @@ def main():
     teacher.eval()
     teacher_params = count_parameters(teacher)
 
+    from utils.metrics import teacher_metric_cached
+
     t0 = time.time()
-    teacher_res = evaluate_student(
-        teacher,
-        val_loader,
+    teacher_res = teacher_metric_cached(
         config,
-        tokenizer=tokenizer if config.task_type == "text_generation" else None,
+        lambda: evaluate_student(
+            teacher,
+            val_loader,
+            config,
+            tokenizer=tokenizer if config.task_type == "text_generation" else None,
+        ),
     )
     teacher_time = time.time() - t0
     teacher_metric = float(teacher_res["metric"])
@@ -87,15 +92,30 @@ def main():
     student.eval()
     student_params = count_parameters(student)
 
+    reused_metric = None
+    if os.getenv("RLDPD_REUSE_FINAL_METRIC", "0") == "1":
+        summary_path = os.path.join(config.output_dir, "final_summary.json")
+        if os.path.exists(summary_path):
+            try:
+                with open(summary_path, encoding="utf-8") as fh:
+                    reused_metric = float(json.load(fh)["final_val_metric"])
+            except Exception:
+                reused_metric = None
+
     t0 = time.time()
-    student_res = evaluate_student(
-        student,
-        val_loader,
-        config,
-        tokenizer=tokenizer if config.task_type == "text_generation" else None,
-    )
-    student_time = time.time() - t0
-    student_metric = float(student_res["metric"])
+    if reused_metric is not None:
+        student_time = 0.0
+        student_metric = reused_metric
+        print("Reusing final_val_metric from final_summary.json (student evaluation skipped).")
+    else:
+        student_res = evaluate_student(
+            student,
+            val_loader,
+            config,
+            tokenizer=tokenizer if config.task_type == "text_generation" else None,
+        )
+        student_time = time.time() - t0
+        student_metric = float(student_res["metric"])
 
     # Report (console)
     compression_ratio = teacher_params / max(1, student_params)

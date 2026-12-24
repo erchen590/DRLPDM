@@ -9,6 +9,7 @@ EXPERIMENTS = [
     {"task": "xsum", "ablation": "none",        "tag": "XSUM-FULL"},
     {"task": "xsum", "ablation": "fixed_0_5",   "tag": "XSUM-FIXED0.5"},
     {"task": "xsum", "ablation": "mab_only",    "tag": "XSUM-MABONLY"},
+    {"task": "xsum", "ablation": "ddqn_only",   "tag": "XSUM-DDQNONLY"},
     {"task": "xsum", "ablation": "beta0",       "tag": "XSUM-BETA0"},
     {"task": "xsum", "ablation": "no_baseline", "tag": "XSUM-NOBASE"},
 ]
@@ -52,6 +53,7 @@ def main():
         env["RLDPD_TASK_NAME"] = task
         env["RLDPD_ABLATION_MODE"] = ablation
         env["RLDPD_OUTPUT_DIR"] = str(exp_out)
+        env["RLDPD_LIGHT_BUDGET"] = "0"
 
         print("\n====================================================")
         print(f"Experiment: {tag}")

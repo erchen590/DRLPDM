@@ -103,7 +103,9 @@ def load_teacher_student(config: RLDPDConfig):
     teacher = _load_model_by_task(config.teacher_model_name, config)
     student_base = _load_model_by_task(config.student_model_name, config)
 
-    ckpt_path = os.path.join(config.output_dir, "best_teacher.pt")
+    ckpt_path = getattr(config, "teacher_ckpt", "") or os.path.join(config.output_dir, "best_teacher.pt")
+    if getattr(config, "teacher_ckpt", "") and not os.path.exists(ckpt_path):
+        raise FileNotFoundError(f"RLDPD_TEACHER_CKPT not found: {ckpt_path}")
     if os.path.exists(ckpt_path):
         try:
             state_dict = torch.load(ckpt_path, map_location="cpu", weights_only=True)
